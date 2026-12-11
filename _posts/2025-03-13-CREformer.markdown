@@ -1,10 +1,11 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  CREformer 论文阅读
 date:   2025-03-13 13:40:20 -0600
-header-img: img/20250313/tongyi.webp
+header-img: img/20250313/tongyi.png
 tags: [计算生物学,论文阅读,预训练]
 author: 孙睿
 mathjax: yes
@@ -38,175 +39,175 @@ catalog: true
 ## 模型细节
 
 
-### CREformer-Elementary  
+### CREformer-Elementary
 
-1. 预训练数据：
-   
-   使用ENCODE内的数据，34个样本，7种不同的表观信号，外加物种的DNA序列。对每个样本，从基因组序列上随机抽取$50K\times 32K$ bp的non-overlapped序列。最终有 $34 \times 50k \times 32k$~55M bp 长度的序列。
+#### 1. 预训练数据
 
-   数据组织格式可能是如下格式（每条数据）：
+使用ENCODE内的数据，34个样本，7种不同的表观信号，外加物种的DNA序列。对每个样本，从基因组序列上随机抽取$50K\times 32K$ bp的non-overlapped序列。最终有 $34 \times 50k \times 32k$~55M bp 长度的序列。
 
-   ```python 
-    {'region info': 'sample i, chr j, start k, end l',
+数据组织格式可能是如下格式（每条数据）：
+
+``` python
+{'region info': 'sample i, chr j, start k, end l',
+'DNA sequence': 'ATAGCTA...TCC', #length 32k
+'epi signal 1': [0,0.1,1.1,0,0,0,...,2.5,0,0], #length 32k
+# other epi signals
+'epi signal n': [0,0.1,0.1,0,1,0,0,...,2.5,0,0]}
+```
+
+#### 2. 分词
+
+对DNA序列， k-mer 分词， k=6, 特殊token [CLS], [MASK]
+
+对epi 信号，离散分词，每个epi信号有36个token外加特殊token [MASK]
+
+#### 3. 模型 pipeline（以一条数据为例）
+
+``` python
+raw_data = {'region info': 'sample i, chr j, start k, end l',
     'DNA sequence': 'ATAGCTA...TCC', #length 32k
     'epi signal 1': [0,0.1,1.1,0,0,0,...,2.5,0,0], #length 32k
     # other epi signals
     'epi signal n': [0,0.1,0.1,0,1,0,0,...,2.5,0,0]}
-   ```
 
-2. 分词： 
+'''
+step 0: sample data 
+'''
 
-    对DNA序列， k-mer 分词， k=6, 特殊token [CLS], [MASK] 
+input = {'DNA sequence': 'ATAGCTA...TCC', #length L+k-1 （sample from raw_data['DNA sequence'][idx:idx+L], L \in {128,1024,2048,...,16384}
 
-    对epi 信号，离散分词，每个epi信号有36个token外加特殊token [MASK]
+'epi signal 1': [0,0.1,1.1,0,0,0,...,2.5,0,0], #length L+k-1
+# other epi signals 
+'epi signal n': [0,0.1,0.1,0,1,0,0,...,2.5,0,0]
+}
 
-3. 模型pipeline（以一条数据为例）：
+# 上面使用 l+k-1的长度原因是因为k-mer 分词，分词时逐渐向右shift 1bp，最终分词的序列长度为 l
 
-    ```python
-    raw_data = {'region info': 'sample i, chr j, start k, end l',
-        'DNA sequence': 'ATAGCTA...TCC', #length 32k
-        'epi signal 1': [0,0.1,1.1,0,0,0,...,2.5,0,0], #length 32k
-        # other epi signals
-        'epi signal n': [0,0.1,0.1,0,1,0,0,...,2.5,0,0]}
+'''
+step 1: tokenization 
+'''
 
-    '''
-    step 0: sample data 
-    '''
+# 分别处理 DNA-seq和 7个epi signal，得到token_ids，同时对需要mask的token进行mask，
 
-    input = {'DNA sequence': 'ATAGCTA...TCC', #length L+k-1 （sample from raw_data['DNA sequence'][idx:idx+L], L \in {128,1024,2048,...,16384}
+# token_ids.shape = (8, L), 这里的8是DNA seq  + 7 个epi signal
 
-    'epi signal 1': [0,0.1,1.1,0,0,0,...,2.5,0,0], #length L+k-1
-    # other epi signals 
-    'epi signal n': [0,0.1,0.1,0,1,0,0,...,2.5,0,0]
-    }
+'''
+steps 2: embedding 
+'''
 
-    # 上面使用 l+k-1的长度原因是因为k-mer 分词，分词时逐渐向右shift 1bp，最终分词的序列长度为 l
+# 对 8 个token_ids分别进行embedding, token_embedding.shape = (8, L, d), d是embedding的维度 
 
-    '''
-    step 1: tokenization 
-    '''
+# sum token_embedding, 得到 multiomic_embedding.shape = (8, d)
 
-    # 分别处理 DNA-seq和 7个epi signal，得到token_ids，同时对需要mask的token进行mask，
+# reshape into 128bp bins, embedding.shape = (L/128, 128, d)
 
-    # token_ids.shape = (8, L), 这里的8是DNA seq  + 7 个epi signal
-
-    '''
-    steps 2: embedding 
-    '''
-
-    # 对 8 个token_ids分别进行embedding, token_embedding.shape = (8, L, d), d是embedding的维度 
-
-    # sum token_embedding, 得到 multiomic_embedding.shape = (8, d)
-
-    # reshape into 128bp bins, embedding.shape = (L/128, 128, d)
-
-    # cat [CLS] and plus position embedding 1, final_embedding.shape = (L/128, 129, d)
+# cat [CLS] and plus position embedding 1, final_embedding.shape = (L/128, 129, d)
 
 
-    '''
-    step 3: transformer-1 block
-    '''
+'''
+step 3: transformer-1 block
+'''
 
-    # 20 layer transformer layer, embedding.shape = (L/128, 129, d) 
+# 20 layer transformer layer, embedding.shape = (L/128, 129, d) 
 
-    # for masked token, compute the classification CE loss, get loss_1, 
+# for masked token, compute the classification CE loss, get loss_1, 
 
-    # extract cls token, plus position embedding 2, cls_embedding.shape = (L/128, d) 
+# extract cls token, plus position embedding 2, cls_embedding.shape = (L/128, d) 
 
-    '''
-    step 4: transformer-2 block
-    '''
-    # 20 layer transformer layer, cls_embedding.shape = (L/128, d) 
+'''
+step 4: transformer-2 block
+'''
+# 20 layer transformer layer, cls_embedding.shape = (L/128, d) 
 
-    # for each cls token, predict the preserved epi signal, classification CE loss, get loss_2 
+# for each cls token, predict the preserved epi signal, classification CE loss, get loss_2 
 
-    # pretraining loss = loss_1 + loss_2
-    ```
-
-    
-    在整个训练过程中，对DNA seq 进行mask，需要预测mask掉的DNA seq，对7个epi signal, 将其随机分为两组，selected 和 preserved. 对selected 中的epi signal 进行mask,之后利用transformer-1 block中的输出预测masked token。 对preserved中的epi signal，使用transformer-2 block中的 L/128 个输出token进行预测，预测preserved中的每个bin的均值。
-
-    作者解释说这里两个transformer block的设计是为了抓住不同粒度的信息。transformer-1中是每个token(6bp)的粒度， transformer-2中每个cls token是128 bp的粒度。
-
-    从算法的角度来看，有点像block attention。将序列分成几块Block后，每个Block内部做self-attention, 之后block之间再做 self-attention.
-
-    通过Elementary 的训练，模型应该学到DNA序列表征和个体层面的表观信号序列表征。在这个基础上进行Regulatory的训练，在单细胞数据上，让模型学习到细胞层面上的表观特征。 
-
-### CREformer-Regulatory 
-
-1. 预训练数据：
-
-   使用10X multiome数据，来自10X官方的数据集。对每个细胞的每个基因，收集其对应的atac peak集合做为一条样本，共有165M条数据，可能的一条数据格式如下：
-
-   ```python 
-
-   {'data info': 'cell i, gene j',
-   'gene expression': 1.1, 
-   'peak set':{'peak 1' ['ATCG...TG', [0,0,1.1,0,...,0,1], '-123'],
-               'peak 2' ['ATGC...TG', [1,1.4,1.1,0,...,0,1], '+123'],
-               # other peaks
-                }
-    }
-    # 其中peak set 是全部 该 gene 的可能的peak 集合，对每条peak，
-    # 记录序列信息，epi signal, 以及距离TSS的距离(+-表示上下游)
-    # 每条peak,限制长度为1024bp
-   ```
-
-2. 分词： 
-
-    同上
-
-3. 模型pipeline(以一条数据为例)：
-
-    ```python 
-
-    raw_data = {'data info': 'cell i, gene j',
-    'gene expression': 1.1, 
-    'peak set':{'peak 1' ['ATCG...TG', [0,0,1.1,0,...,0,1], '-123'],
-                'peak 2' ['ATGC...TG', [1,1.4,1.1,0,...,0,1], '+123'],
-                #other peaks
-                }
-    }
-
-    '''
-    step 0: tokenization
-    '''
-
-    # 分别处理每条peak的序列信息和 epi signal 信息，得到 (peak,2)条token id
-    
-    '''
-    step 1: CREformer-Elementary(frozen)
-    '''
-
-    # 将上面的数据通过 CREformer-Elementary, 得到embedding.shape = (peak, 8, d)
-    # 这里的 8 = 1024/128，因为每个peak的序列长度为1024，而Elementary中有划分128bp的bins
-
-    '''
-    step 2: Attention pooling
-    '''
-    # 这里需要汇聚全部peak的信息进行预测，使用attention pooling的做法
-    # (embedding + TSS-distance embedding).shape = (peak, d)
+# pretraining loss = loss_1 + loss_2
+```
 
 
-    '''
-    step 3: transformer block
-    '''
-    # 20 layer transformer layer, embedding.shape = (peak, d)
+在整个训练过程中，对DNA seq 进行mask，需要预测mask掉的DNA seq，对7个epi signal, 将其随机分为两组，selected 和 preserved. 对selected 中的epi signal 进行mask,之后利用transformer-1 block中的输出预测masked token。 对preserved中的epi signal，使用transformer-2 block中的 L/128 个输出token进行预测，预测preserved中的每个bin的均值。
 
-    '''
-    step 4: zero padding
-    '''
+作者解释说这里两个transformer block的设计是为了抓住不同粒度的信息。transformer-1中是每个token(6bp)的粒度， transformer-2中每个cls token是128 bp的粒度。
 
-    # 填充每条样本的embedding.shape 为 (peak_m, d)
-    # peak_m是定值
+从算法的角度来看，有点像block attention。将序列分成几块Block后，每个Block内部做self-attention, 之后block之间再做 self-attention.
+
+通过Elementary 的训练，模型应该学到DNA序列表征和个体层面的表观信号序列表征。在这个基础上进行Regulatory的训练，在单细胞数据上，让模型学习到细胞层面上的表观特征。
+
+### CREformer-Regulatory
+
+#### 1. 预训练数据
+
+使用10X multiome数据，来自10X官方的数据集。对每个细胞的每个基因，收集其对应的atac peak集合做为一条样本，共有165M条数据，可能的一条数据格式如下：
+
+``` python
+
+{'data info': 'cell i, gene j',
+'gene expression': 1.1, 
+'peak set':{'peak 1' ['ATCG...TG', [0,0,1.1,0,...,0,1], '-123'],
+            'peak 2' ['ATGC...TG', [1,1.4,1.1,0,...,0,1], '+123'],
+            # other peaks
+             }
+ }
+ # 其中peak set 是全部 该 gene 的可能的peak 集合，对每条peak，
+ # 记录序列信息，epi signal, 以及距离TSS的距离(+-表示上下游)
+ # 每条peak,限制长度为1024bp
+```
+
+#### 2. 分词
+
+同上
+
+#### 3. 模型 pipeline（以一条数据为例）
+
+``` python
+
+raw_data = {'data info': 'cell i, gene j',
+'gene expression': 1.1, 
+'peak set':{'peak 1' ['ATCG...TG', [0,0,1.1,0,...,0,1], '-123'],
+            'peak 2' ['ATGC...TG', [1,1.4,1.1,0,...,0,1], '+123'],
+            #other peaks
+            }
+}
+
+'''
+step 0: tokenization
+'''
+
+# 分别处理每条peak的序列信息和 epi signal 信息，得到 (peak,2)条token id
+
+'''
+step 1: CREformer-Elementary(frozen)
+'''
+
+# 将上面的数据通过 CREformer-Elementary, 得到embedding.shape = (peak, 8, d)
+# 这里的 8 = 1024/128，因为每个peak的序列长度为1024，而Elementary中有划分128bp的bins
+
+'''
+step 2: Attention pooling
+'''
+# 这里需要汇聚全部peak的信息进行预测，使用attention pooling的做法
+# (embedding + TSS-distance embedding).shape = (peak, d)
 
 
-    '''
-    step 5: prediction
-    '''
+'''
+step 3: transformer block
+'''
+# 20 layer transformer layer, embedding.shape = (peak, d)
 
-    # 根据 peak_m*d 的embedding，预测基因表达值，MSE loss
-    ```
+'''
+step 4: zero padding
+'''
+
+# 填充每条样本的embedding.shape 为 (peak_m, d)
+# peak_m是定值
+
+
+'''
+step 5: prediction
+'''
+
+# 根据 peak_m*d 的embedding，预测基因表达值，MSE loss
+```
 
 以上为CREformer 模型的主要内容，模型总参数量为3b，从论文的附图中能看到数据量、参数量的增加对性能的提升。
 

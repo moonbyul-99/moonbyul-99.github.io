@@ -36,3 +36,11 @@ _site
 
 # blog drafts
 /blog_drafts/
+
+# local design preview (generated + locally vendored)
+/preview/out/
+/preview/theme/vendor/
+__pycache__/
+
+# # blog templates
+# _posts/

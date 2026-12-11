@@ -1,42 +1,44 @@
 ---
-layout: page
-description: "Thinking will not overcome fear but action will."
+layout: default
+title: RuiRui Blog
+description: RuiRui 的个人博客：技术笔记（计算生物学、机器学习、论文阅读）与个人感想。
+nav: home
 ---
+{% assign note_posts = site.posts | where: "section", "notes" %}
+{% assign tech_posts = site.posts | where: "section", "tech" %}
+<div class="shell">
+  <section class="hero">
+    <p class="hero__topics">{{ site.topics | default: "计算生物学 · 机器学习 · 论文阅读" }}</p>
+    <h1 class="hero__title">{{ site.title }}</h1>
+    <p class="hero__quote">{{ site.description }}</p>
+  </section>
 
-{% for post in paginator.posts %}
-<div class="post-preview">
-    <a href="{{ post.url | prepend: site.baseurl }}">
-        <h2 class="post-title">
-            {{ post.title }}
-        </h2>
-        {% if post.subtitle %}
-        <h3 class="post-subtitle">
-            {{ post.subtitle }}
-        </h3>
-        {% endif %}
-        <div class="post-content-preview">
-            {{ post.content | strip_html | truncate:200 }}
-        </div>
+  <section class="sections" aria-label="栏目">
+    <a class="section-row" href="{{ '/tech/' | relative_url }}">
+      <span class="section-row__name">技术博客</span>
+      <span class="section-row__desc">论文精读、方法笔记与工程实践</span>
+      <span class="section-row__meta">{{ tech_posts.size }} 篇</span>
     </a>
-    <p class="post-meta">
-        Posted by {% if post.author %}{{ post.author }}{% else %}{{ site.title }}{% endif %} on {{ post.date | date: "%B %-d, %Y" }}
-    </p>
-</div>
-<hr>
-{% endfor %}
+    <a class="section-row" href="{{ '/reflections/' | relative_url }}">
+      <span class="section-row__name">个人感想</span>
+      <span class="section-row__desc">实习、阅读，以及一些不一定有用的想法</span>
+      <span class="section-row__meta">{{ note_posts.size }} 篇</span>
+    </a>
+  </section>
 
-<!-- Pager -->
-{% if paginator.total_pages > 1 %}
-<ul class="pager">
-    {% if paginator.previous_page %}
-    <li class="previous">
-        <a href="{{ paginator.previous_page_path | prepend: site.baseurl | replace: '//', '/' }}">&larr; Newer Posts</a>
-    </li>
-    {% endif %}
-    {% if paginator.next_page %}
-    <li class="next">
-        <a href="{{ paginator.next_page_path | prepend: site.baseurl | replace: '//', '/' }}">Older Posts &rarr;</a>
-    </li>
-    {% endif %}
-</ul>
-{% endif %}
+  <section class="recent" aria-label="最近更新">
+    <h2 class="recent__head">
+      <span class="recent__title">最近更新</span>
+      <span class="recent__count">技术 {{ tech_posts.size }} · 感想 {{ note_posts.size }}</span>
+    </h2>
+    <ol class="recent__list">
+      {% for post in site.posts limit: 8 %}
+      <li class="recent__item">
+        <time class="recent__date" datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%m.%d" }}</time>
+        <span class="recent__section">{% if post.section == "notes" %}感想{% else %}技术{% endif %}</span>
+        <a class="recent__link" href="{{ post.url | relative_url }}">{{ post.title }}</a>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>

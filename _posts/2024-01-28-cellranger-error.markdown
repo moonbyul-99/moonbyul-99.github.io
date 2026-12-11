@@ -1,5 +1,6 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  cellranger-arc bug fix(2)

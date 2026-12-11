@@ -1,5 +1,6 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  生信笔记-2(celloracle 推断基因调控网络)

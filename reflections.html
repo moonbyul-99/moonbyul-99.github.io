@@ -1,0 +1,28 @@
+---
+layout: default
+title: 个人感想
+description: 实习、阅读与一些个人随想。
+nav: reflections
+permalink: /reflections/
+---
+{% assign note_posts = site.posts | where: "section", "notes" %}
+<div class="shell">
+  <div class="reflections">
+    <header class="page-head">
+      <h1 class="page-head__title">个人感想</h1>
+      <p class="page-head__note">{{ note_posts.size }} 篇</p>
+      <p class="page-head__lede">实习、阅读，以及一些不一定有用的想法。</p>
+    </header>
+    {% if note_posts.size > 0 %}
+      {% for post in note_posts %}
+      <article class="reflection">
+        <p class="reflection__meta">{{ post.date | date: "%Y.%m.%d" }}{% for tag in post.tags %} · {{ tag }}{% endfor %}</p>
+        <h2 class="reflection__title"><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
+        <p class="reflection__excerpt">{{ post.content | strip_html | truncate: 160 }}</p>
+      </article>
+      {% endfor %}
+    {% else %}
+      <p class="reflections__empty">还没有感想，之后会补上。</p>
+    {% endif %}
+  </div>
+</div>

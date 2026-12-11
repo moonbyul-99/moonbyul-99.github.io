@@ -1,5 +1,6 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  使用云服务器+frp访问内网机器

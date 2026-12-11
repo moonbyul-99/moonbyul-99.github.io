@@ -1,5 +1,6 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  单细胞预训练模型工作总结(1)

@@ -1,5 +1,6 @@
 ---
 layout: post
+section: notes
 read_time: true
 show_date: true
 title:  360大模型算法实习经历

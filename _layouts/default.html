@@ -1,22 +1,33 @@
-<!DOCTYPE html>
-<html lang="en">
-
+{% assign has_math = false %}
+{% if content contains '$' or content contains 'math/tex' %}
+  {% assign has_math = true %}
+{% endif %}
+<!doctype html>
+<html lang="zh-CN">
 {% include head.html %}
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
 
-<!-- hack iOS CSS :active style -->
-<body ontouchstart="">
+{% assign nav_key = page.nav %}
+{% if page.layout == "post" %}
+  {% if page.section == "notes" %}
+    {% assign nav_key = "reflections" %}
+  {% else %}
+    {% assign nav_key = "tech" %}
+  {% endif %}
+{% endif %}
+{% include nav.html nav_key=nav_key %}
 
-    {% include nav.html %}
+<main id="main">
+{{ content }}
+</main>
 
-    {{ content }}
+{% include footer.html %}
 
-    {% include footer.html %}
-
-
-<!-- Image to hack wechat -->
-<img src="/img/apple-touch-icon.png" width="0" height="0" />
-<!-- Migrate from head to bottom, no longer block render and still work -->
-
+{% if has_math %}
+<script src="{{ '/assets/katex/katex.js' | relative_url }}" defer></script>
+<script src="{{ '/js/math.js' | relative_url }}" defer></script>
+{% endif %}
+<script src="{{ '/js/site.js' | relative_url }}" defer></script>
 </body>
-
 </html>

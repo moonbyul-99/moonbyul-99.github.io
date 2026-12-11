@@ -1,5 +1,6 @@
 ---
 layout: post
+section: tech
 read_time: true
 show_date: true
 title:  GBDT算法(1)：基本理论
@@ -138,140 +139,144 @@ $$
 
 根据上述公式去选择最优的划分$I_{L},I_{R}$。
 
-**关于xgboost的思考**
+### 关于 xgboost 的思考
 
-- 如果不是二叉树结构，每个节点划分的复杂度（需要考察的划分次数）会是多少？
-    
-    假设为$d$叉树，复杂度应该为$C_{n}^{d-1}$。因此在样本很大的情形下，多叉的划分的复杂度会非常高。
+#### 如果不是二叉树结构
 
-- 二阶梯度的作用？
-  
-    前面的推导中，利用二阶泰勒展开将原本的损失函数使用二次函数完成逼近，因此节点划分与叶节点权重确认转化为一个最小化二次函数的问题。当二次函数非正定的情形下，最小值为$-\infty$，决策输的训练 ill-conditioned。例如在MAE损失的情形下，二阶导数为0，此时若使用custom objective并定义二阶导数为0，训练是无法进行的。下面展示了一些不同的custom objective在lgb下的实验结果，来说明gbdt算法中必须选择正定的二次函数来逼近。
+每个节点划分的复杂度（需要考察的划分次数）会是多少？
 
-    下面的这组实验尝试了如下custom objective，首先尝试了一个错误定义的二次损失函数$||y-\hat{y}||^{2}$，错误的定义二阶梯度 tmp_2 为0，发现训练无法进行，之后正确的定义二阶梯度为 np.ones ，误差能够减小，最后再次尝试一个错误的负二阶梯度-np.ones, 训练再次无法进行。
-    ```python
-    ### 数据来自于2023年阿里天池云AI4bio比赛
-    from sklearn.model_selection import train_test_split
-    train_data,val_data,age_train, age_val, health_train,health_val = train_test_split(train, age,health, test_size = 0.2, stratify=health)
+假设为$d$叉树，复杂度应该为$C_{n}^{d-1}$。因此在样本很大的情形下，多叉的划分的复杂度会非常高。
 
-    def wrong_o2(y_pred,train_data):
-        y_true = train_data.get_label()
-        tmp_1 = y_pred - y_true
-        tmp_2 = np.zeros(tmp_1.shape[0])
-        return tmp_1,tmp_2
+#### 二阶梯度的作用
 
-    obj = wrong_o2
-    lgb_train = lgb.Dataset(train_data,label=age_train)
-    lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
-    params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
-                'seed': 33,  'verbose':-1, 'objective':obj, 'metric':'mae'}
-    gbm = lgb.train(params,
-                    lgb_train,
-                    valid_sets = [lgb_train,lgb_val],
-                    fobj=obj,
-                    callbacks=[lgb.log_evaluation(10)],
-                    num_boost_round=100)
-    ### Output
-    [10]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [20]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [30]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [40]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [50]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [60]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [70]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [80]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [90]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [100]	training's l1: 53.6583	valid_1's l1: 53.6654
+前面的推导中，利用二阶泰勒展开将原本的损失函数使用二次函数完成逼近，因此节点划分与叶节点权重确认转化为一个最小化二次函数的问题。当二次函数非正定的情形下，最小值为$-\infty$，决策输的训练 ill-conditioned。例如在MAE损失的情形下，二阶导数为0，此时若使用custom objective并定义二阶导数为0，训练是无法进行的。下面展示了一些不同的custom objective在lgb下的实验结果，来说明gbdt算法中必须选择正定的二次函数来逼近。
 
-    def true_o2(y_pred,train_data):
-        y_true = train_data.get_label()
-        tmp_1 = y_pred - y_true
-        tmp_2 = np.ones(tmp_1.shape[0])
-        return tmp_1,tmp_2
+下面的这组实验尝试了如下custom objective，首先尝试了一个错误定义的二次损失函数$||y-\hat{y}||^{2}$，错误的定义二阶梯度 tmp_2 为0，发现训练无法进行，之后正确的定义二阶梯度为 np.ones ，误差能够减小，最后再次尝试一个错误的负二阶梯度-np.ones, 训练再次无法进行。
 
-    obj = true_o2
-    lgb_train = lgb.Dataset(train_data,label=age_train)
-    lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
-    params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
-                'seed': 33,  'verbose':-1, 'metric':'mae'}
-    gbm = lgb.train(params,
-                    lgb_train,
-                    fobj = obj, 
-                    valid_sets = [lgb_train,lgb_val],
-                    callbacks=[lgb.log_evaluation(10)],
-                    num_boost_round=100)
-    ### Output
-    [10]	training's l1: 23.0765	valid_1's l1: 23.4346
-    [20]	training's l1: 16.1578	valid_1's l1: 17.0966
-    [30]	training's l1: 13.879	valid_1's l1: 15.4632
-    [40]	training's l1: 12.6867	valid_1's l1: 14.7725
-    [50]	training's l1: 11.8599	valid_1's l1: 14.3585
-    [60]	training's l1: 11.2243	valid_1's l1: 14.0723
-    [70]	training's l1: 10.6601	valid_1's l1: 13.7895
-    [80]	training's l1: 10.1667	valid_1's l1: 13.5953
-    [90]	training's l1: 9.72681	valid_1's l1: 13.4159
-    [100]	training's l1: 9.31697	valid_1's l1: 13.2625
+``` python
+### 数据来自于2023年阿里天池云AI4bio比赛
+from sklearn.model_selection import train_test_split
+train_data,val_data,age_train, age_val, health_train,health_val = train_test_split(train, age,health, test_size = 0.2, stratify=health)
 
-    def wrong_o2(y_pred,train_data):
-        y_true = train_data.get_label()
-        tmp_1 = y_pred - y_true
-        tmp_2 = np.ones(tmp_1.shape[0])
-        return tmp_1,-tmp_2
+def wrong_o2(y_pred,train_data):
+    y_true = train_data.get_label()
+    tmp_1 = y_pred - y_true
+    tmp_2 = np.zeros(tmp_1.shape[0])
+    return tmp_1,tmp_2
 
-    obj = wrong_o2
-    lgb_train = lgb.Dataset(train_data,label=age_train)
-    lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
-    params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
-                'seed': 33,  'verbose':-1, 'metric':'mae'}
-    gbm = lgb.train(params,
-                    lgb_train,
-                    fobj = obj, 
-                    valid_sets = [lgb_train,lgb_val],
-                    callbacks=[lgb.log_evaluation(10)],
-                    num_boost_round=100)
-    ### Output
-    [10]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [20]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [30]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [40]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [50]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [60]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [70]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [80]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [90]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [100]	training's l1: 53.6583	valid_1's l1: 53.6654
-    ```
-    上述尝试中，我们是故意定义了两个错误的梯度，发现 lgb 无法正常训练。训练无法进行到底是由于损失函数求导错误还是二次导数小于等于零导致的无法确定，因此下面尝试正确定义导数但是非正定的目标函数。定义损失函数为$||y - \hat{y}||^{3}$，目标函数的二阶梯度符号不定，结果发现无法正常训练。
-    ```python
-    def o3(y_pred,train_data):
-        y_true = train_data.get_label()
-        tmp_1 = 3*np.power(y_pred - y_true,2)
-        tmp_2 = 6*(y_pred - y_true)
-        return tmp_1,tmp_2
+obj = wrong_o2
+lgb_train = lgb.Dataset(train_data,label=age_train)
+lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
+params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
+            'seed': 33,  'verbose':-1, 'objective':obj, 'metric':'mae'}
+gbm = lgb.train(params,
+                lgb_train,
+                valid_sets = [lgb_train,lgb_val],
+                fobj=obj,
+                callbacks=[lgb.log_evaluation(10)],
+                num_boost_round=100)
+### Output
+[10]	training's l1: 53.6583	valid_1's l1: 53.6654
+[20]	training's l1: 53.6583	valid_1's l1: 53.6654
+[30]	training's l1: 53.6583	valid_1's l1: 53.6654
+[40]	training's l1: 53.6583	valid_1's l1: 53.6654
+[50]	training's l1: 53.6583	valid_1's l1: 53.6654
+[60]	training's l1: 53.6583	valid_1's l1: 53.6654
+[70]	training's l1: 53.6583	valid_1's l1: 53.6654
+[80]	training's l1: 53.6583	valid_1's l1: 53.6654
+[90]	training's l1: 53.6583	valid_1's l1: 53.6654
+[100]	training's l1: 53.6583	valid_1's l1: 53.6654
 
-    obj = o3
-    lgb_train = lgb.Dataset(train_data,label=age_train)
-    lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
-    params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
-                'seed': 33,  'verbose':-1, 'metric':'mae'}
-    gbm = lgb.train(params,
-                    lgb_train,
-                    fobj = obj, 
-                    valid_sets = [lgb_train,lgb_val],
-                    callbacks=[lgb.log_evaluation(10)],
-                    num_boost_round=100)
-    ## output
-    [10]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [20]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [30]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [40]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [50]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [60]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [70]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [80]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [90]	training's l1: 53.6583	valid_1's l1: 53.6654
-    [100]	training's l1: 53.6583	valid_1's l1: 53.6654
-    ```
+def true_o2(y_pred,train_data):
+    y_true = train_data.get_label()
+    tmp_1 = y_pred - y_true
+    tmp_2 = np.ones(tmp_1.shape[0])
+    return tmp_1,tmp_2
+
+obj = true_o2
+lgb_train = lgb.Dataset(train_data,label=age_train)
+lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
+params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
+            'seed': 33,  'verbose':-1, 'metric':'mae'}
+gbm = lgb.train(params,
+                lgb_train,
+                fobj = obj, 
+                valid_sets = [lgb_train,lgb_val],
+                callbacks=[lgb.log_evaluation(10)],
+                num_boost_round=100)
+### Output
+[10]	training's l1: 23.0765	valid_1's l1: 23.4346
+[20]	training's l1: 16.1578	valid_1's l1: 17.0966
+[30]	training's l1: 13.879	valid_1's l1: 15.4632
+[40]	training's l1: 12.6867	valid_1's l1: 14.7725
+[50]	training's l1: 11.8599	valid_1's l1: 14.3585
+[60]	training's l1: 11.2243	valid_1's l1: 14.0723
+[70]	training's l1: 10.6601	valid_1's l1: 13.7895
+[80]	training's l1: 10.1667	valid_1's l1: 13.5953
+[90]	training's l1: 9.72681	valid_1's l1: 13.4159
+[100]	training's l1: 9.31697	valid_1's l1: 13.2625
+
+def wrong_o2(y_pred,train_data):
+    y_true = train_data.get_label()
+    tmp_1 = y_pred - y_true
+    tmp_2 = np.ones(tmp_1.shape[0])
+    return tmp_1,-tmp_2
+
+obj = wrong_o2
+lgb_train = lgb.Dataset(train_data,label=age_train)
+lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
+params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
+            'seed': 33,  'verbose':-1, 'metric':'mae'}
+gbm = lgb.train(params,
+                lgb_train,
+                fobj = obj, 
+                valid_sets = [lgb_train,lgb_val],
+                callbacks=[lgb.log_evaluation(10)],
+                num_boost_round=100)
+### Output
+[10]	training's l1: 53.6583	valid_1's l1: 53.6654
+[20]	training's l1: 53.6583	valid_1's l1: 53.6654
+[30]	training's l1: 53.6583	valid_1's l1: 53.6654
+[40]	training's l1: 53.6583	valid_1's l1: 53.6654
+[50]	training's l1: 53.6583	valid_1's l1: 53.6654
+[60]	training's l1: 53.6583	valid_1's l1: 53.6654
+[70]	training's l1: 53.6583	valid_1's l1: 53.6654
+[80]	training's l1: 53.6583	valid_1's l1: 53.6654
+[90]	training's l1: 53.6583	valid_1's l1: 53.6654
+[100]	training's l1: 53.6583	valid_1's l1: 53.6654
+```
+上述尝试中，我们是故意定义了两个错误的梯度，发现 lgb 无法正常训练。训练无法进行到底是由于损失函数求导错误还是二次导数小于等于零导致的无法确定，因此下面尝试正确定义导数但是非正定的目标函数。定义损失函数为$||y - \hat{y}||^{3}$，目标函数的二阶梯度符号不定，结果发现无法正常训练。
+``` python
+def o3(y_pred,train_data):
+    y_true = train_data.get_label()
+    tmp_1 = 3*np.power(y_pred - y_true,2)
+    tmp_2 = 6*(y_pred - y_true)
+    return tmp_1,tmp_2
+
+obj = o3
+lgb_train = lgb.Dataset(train_data,label=age_train)
+lgb_val = lgb.Dataset(val_data,age_val,reference=lgb_train)
+params = {'learning_rate': 0.1, 'reg_lambda': 0, 'reg_alpha': 0,
+            'seed': 33,  'verbose':-1, 'metric':'mae'}
+gbm = lgb.train(params,
+                lgb_train,
+                fobj = obj, 
+                valid_sets = [lgb_train,lgb_val],
+                callbacks=[lgb.log_evaluation(10)],
+                num_boost_round=100)
+## output
+[10]	training's l1: 53.6583	valid_1's l1: 53.6654
+[20]	training's l1: 53.6583	valid_1's l1: 53.6654
+[30]	training's l1: 53.6583	valid_1's l1: 53.6654
+[40]	training's l1: 53.6583	valid_1's l1: 53.6654
+[50]	training's l1: 53.6583	valid_1's l1: 53.6654
+[60]	training's l1: 53.6583	valid_1's l1: 53.6654
+[70]	training's l1: 53.6583	valid_1's l1: 53.6654
+[80]	training's l1: 53.6583	valid_1's l1: 53.6654
+[90]	training's l1: 53.6583	valid_1's l1: 53.6654
+[100]	training's l1: 53.6583	valid_1's l1: 53.6654
+```
+
 ### 小结
 以上是个人学习xgb,lgb,cat中的一些思考与总结，了解其基本原理有助于根据训练表现针对性的调参。同时，泰勒展开二阶逼近是这些算法较先前gbdt性能提升的一个重要原因，在自定义训练损失时要特别注意二阶梯度项。后面将结合具体的任务展示这些算法的使用方法。
 ## 参考文献
