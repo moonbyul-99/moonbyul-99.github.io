@@ -30,7 +30,7 @@
   --mono: "Cascadia Mono", "Cascadia Code", "SFMono-Regular", Consolas,
     "Liberation Mono", monospace;
 
-  --shell: 70rem;      /* 1120px — outer frame           */
+  --shell: 78rem;      /* 1248px — outer frame           */
   --measure: 43rem;    /* 688px — reading column          */
   --gutter: clamp(1.25rem, 5vw, 2.5rem);
   --masthead-h: 4.25rem;
@@ -770,8 +770,9 @@ hr {
 
 .post-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
-  column-gap: 2rem;
+  grid-template-columns: 15rem minmax(0, 50rem);
+  justify-content: center;
+  column-gap: 2.5rem;
   padding-top: clamp(2.4rem, 6vw, 3.6rem);
 }
 
@@ -860,7 +861,7 @@ hr {
 }
 
 .post__body {
-  font-size: 1.125rem;
+  font-size: 1.1875rem;
 }
 
 /* --- prose -------------------------------------------------- */
@@ -1212,11 +1213,11 @@ hr {
 .toc {
   grid-column: 1;
   align-self: start;
-  justify-self: end;
+  justify-self: start;
   position: sticky;
   top: 6.4rem;
   width: 100%;
-  max-width: 13rem;
+  max-width: 15rem;
   max-height: calc(100vh - 8.5rem);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -1591,9 +1592,12 @@ hr {
    12. Responsive
    -------------------------------------------------------------------------- */
 
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .post-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 50rem);
+  }
+  .post-layout > .post {
+    grid-column: 1;
   }
   .toc {
     display: none;
