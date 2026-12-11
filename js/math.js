@@ -22,11 +22,28 @@
     trust: false
   };
 
+  /* Environments KaTeX only accepts in display mode (equation, align, ...).
+     Older notes are written paper-style and use them, so normalise first. */
+  var DISPLAY_ONLY =
+    /\\begin\{(?:equation|displaymath|align|flalign|gather|multline|eqnarray)\*?\}|\\tag\*?\{/;
+
+  function normalizeTex(tex) {
+    return tex
+      .replace(/\\begin\{equation\*?\}/g, "")
+      .replace(/\\end\{equation\*?\}/g, "")
+      .replace(/\\begin\{displaymath\}/g, "")
+      .replace(/\\end\{displaymath\}/g, "")
+      .replace(/\\begin\{(?:align|flalign|eqnarray)\*?\}/g, "\\begin{aligned}")
+      .replace(/\\end\{(?:align|flalign|eqnarray)\*?\}/g, "\\end{aligned}")
+      .replace(/\\begin\{(?:gather|multline)\*?\}/g, "\\begin{gathered}")
+      .replace(/\\end\{(?:gather|multline)\*?\}/g, "\\end{gathered}");
+  }
+
   function render(tex, display) {
     var holder = document.createElement("span");
     if (display) holder.className = "math-block";
     try {
-      holder.innerHTML = window.katex.renderToString(tex, {
+      holder.innerHTML = window.katex.renderToString(normalizeTex(tex), {
         displayMode: display,
         throwOnError: KATEX_OPTIONS.throwOnError,
         strict: KATEX_OPTIONS.strict,
@@ -103,6 +120,10 @@
         }
         var display = match[1] != null;
         var tex = (display ? match[1] : match[2]).trim();
+        /* $$...$$ written right after a paragraph or inside a list item is
+           parsed by kramdown as inline \(...\); if the formula is really a
+           block (an equation/align environment, a \tag), show it as display */
+        if (!display && DISPLAY_ONLY.test(tex)) display = true;
         if (tex) fragment.appendChild(render(tex, display));
         lastIndex = pattern.lastIndex;
       }
