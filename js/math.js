@@ -28,7 +28,7 @@
     /\\begin\{(?:equation|displaymath|align|flalign|gather|multline|eqnarray)\*?\}|\\tag\*?\{/;
 
   function normalizeTex(tex) {
-    return tex
+    tex = tex
       .replace(/\\begin\{equation\*?\}/g, "")
       .replace(/\\end\{equation\*?\}/g, "")
       .replace(/\\begin\{displaymath\}/g, "")
@@ -37,6 +37,13 @@
       .replace(/\\end\{(?:align|flalign|eqnarray)\*?\}/g, "\\end{aligned}")
       .replace(/\\begin\{(?:gather|multline)\*?\}/g, "\\begin{gathered}")
       .replace(/\\end\{(?:gather|multline)\*?\}/g, "\\end{gathered}");
+    /* KaTeX allows a single \tag per formula; papers tag every line, so keep
+       the first and turn the rest into a trailing (9-1)-style label */
+    var seen = 0;
+    return tex.replace(/\\tag\*?\{([^{}]*)\}/g, function (all, label) {
+      seen += 1;
+      return seen === 1 ? all : "\\quad\\text{(" + label + ")}";
+    });
   }
 
   function render(tex, display) {
