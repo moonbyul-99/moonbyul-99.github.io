@@ -1,8 +1,13 @@
 /* RuiRui Blog — render LaTeX with a locally hosted KaTeX.
  *
- * kramdown (math_engine: mathjax) turns $$...$$ maths into
- * <script type="math/tex"> elements; single-$ maths and any maths the
- * markdown parser leaves alone are still plain text. Both are handled here.
+ * Three shapes of maths can reach the browser, all handled here:
+ *
+ *   1. <script type="math/tex"> elements — kramdown 1.x with
+ *      `math_engine: mathjax` (kept for older builds / local previews);
+ *   2. \[ ... \] and \( ... \) — kramdown 2.x with `math_engine: mathjax`
+ *      (what GitHub Pages currently runs); the former is display maths,
+ *      the latter inline maths;
+ *   3. plain $...$ / $$...$$ left untouched by the markdown parser.
  */
 (function () {
   "use strict";
@@ -33,7 +38,7 @@
     return holder;
   }
 
-  /* 1. maths emitted by kramdown as <script type="math/tex"> */
+  /* 1. maths emitted by kramdown 1.x as <script type="math/tex"> */
   var scripts = Array.prototype.slice.call(
     root.querySelectorAll('script[type^="math/tex"]')
   );
@@ -51,51 +56,73 @@
     script.parentNode.replaceChild(render(tex.trim(), display), script);
   });
 
-  /* 2. remaining $...$ / $$...$$ in text nodes */
-  var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: function (node) {
-      if (!node.nodeValue || node.nodeValue.indexOf("$") === -1) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      var parent = node.parentElement;
-      if (
-        parent &&
-        parent.closest("pre, code, script, style, .katex, .math-block")
-      ) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      return NodeFilter.FILTER_ACCEPT;
-    }
-  });
+  function isSkipped(node) {
+    var parent = node.parentElement;
+    return !!(
+      parent &&
+      parent.closest("pre, code, script, style, .katex, .math-block")
+    );
+  }
 
-  var nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
+  /* Replace every match of `pattern` (group 1 = display, group 2 = inline)
+     in the text nodes of `root` that contain one of `needles`. */
+  function substitute(pattern, needles) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var value = node.nodeValue;
+        if (!value) return NodeFilter.FILTER_REJECT;
+        var hit = false;
+        for (var i = 0; i < needles.length; i += 1) {
+          if (value.indexOf(needles[i]) !== -1) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit || isSkipped(node)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
 
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    nodes.forEach(function (node) {
+      var text = node.nodeValue;
+      var match;
+      var lastIndex = 0;
+      var fragment = document.createDocumentFragment();
+      var changed = false;
+
+      pattern.lastIndex = 0;
+      while ((match = pattern.exec(text))) {
+        changed = true;
+        if (match.index > lastIndex) {
+          fragment.appendChild(
+            document.createTextNode(text.slice(lastIndex, match.index))
+          );
+        }
+        var display = match[1] != null;
+        var tex = (display ? match[1] : match[2]).trim();
+        if (tex) fragment.appendChild(render(tex, display));
+        lastIndex = pattern.lastIndex;
+      }
+
+      if (!changed) return;
+      if (lastIndex < text.length) {
+        fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+      node.parentNode.replaceChild(fragment, node);
+    });
+  }
+
+  /* 2. MathJax-style delimiters produced by kramdown 2.x */
+  var TEX_PATTERN = /\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g;
+
+  /* 3. remaining $...$ / $$...$$ left as plain text */
   /* 单字符公式（如 $T$）也要命中，故内容部分用 *? 而非 +? */
-  var MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]*?[^\s$])\$(?!\$)/g;
+  var MATH_PATTERN =
+    /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]*?[^\s$])\$(?!\$)/g;
 
-  nodes.forEach(function (node) {
-    var text = node.nodeValue;
-    var match;
-    var lastIndex = 0;
-    var fragment = document.createDocumentFragment();
-    var changed = false;
-
-    while ((match = MATH_PATTERN.exec(text))) {
-      changed = true;
-      if (match.index > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-      }
-      var display = match[1] != null;
-      var tex = (display ? match[1] : match[2]).trim();
-      if (tex) fragment.appendChild(render(tex, display));
-      lastIndex = MATH_PATTERN.lastIndex;
-    }
-
-    if (!changed) return;
-    if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
-    }
-    node.parentNode.replaceChild(fragment, node);
-  });
+  substitute(TEX_PATTERN, ["\\[", "\\("]);
+  substitute(MATH_PATTERN, ["$"]);
 })();

@@ -1,5 +1,5 @@
 {% assign has_math = false %}
-{% if content contains '$' or content contains 'math/tex' %}
+{% if content contains '$' or content contains 'math/tex' or content contains '\[' or content contains '\(' %}
   {% assign has_math = true %}
 {% endif %}
 <!doctype html>
