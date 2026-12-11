@@ -71,7 +71,8 @@
   var nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
 
-  var MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]+?[^\s$])\$(?!\$)/g;
+  /* 单字符公式（如 $T$）也要命中，故内容部分用 *? 而非 +? */
+  var MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]*?[^\s$])\$(?!\$)/g;
 
   nodes.forEach(function (node) {
     var text = node.nodeValue;
