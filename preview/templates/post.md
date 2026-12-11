@@ -18,6 +18,9 @@ published: true          # 改成 false 就只在本地保留、不出现在列�
 
 正文段落，首行会自动缩进。行内公式写成 $x_i$，行间公式单独成段：
 
+> 行内公式里**不要写裸的 `|`**（例如 `$|V|$`）：kramdown 会把含 `|` 的整行
+> 当成表格，段落会被拆成好几列。写成 `$\lvert V \rvert$`（或 `$\lVert x \rVert$`）即可。
+
 $$
 \mathrm{MMD}(P,Q) = \left\| \mu_P - \mu_Q \right\|_{\mathcal{H}}^2
 $$
