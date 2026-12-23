@@ -44,3 +44,10 @@ __pycache__/
 
 # # blog templates
 # _posts/
+
+## private blogs
+
+/_posts/2026-12-23-多写一点.md
+/_posts/2026-12-23-失眠.md
+/_posts/2026-12-23-随笔.md
+/_posts/2026-12-23-随便追加.md
