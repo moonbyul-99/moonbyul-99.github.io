@@ -149,70 +149,8 @@
   /* 3. remaining $...$ / $$...$$ left as plain text */
   /* 单字符公式（如 $T$）也要命中，故内容部分用 *? 而非 +? */
   var MATH_PATTERN =
-    /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]*?[^\s$])[ \t]*\$(?!\$)/g;
+    /\$\$([\s\S]+?)\$\$|\$(?![\s$])([^$\n]*?[^\s$])\$(?!\$)/g;
 
-  function entryAt(entries, position) {
-    for (var i = entries.length - 1; i >= 0; i -= 1) {
-      if (position >= entries[i].start) return entries[i];
-    }
-    return null;
-  }
-
-  /* kramdown runs Markdown emphasis parsing over inline maths before math.js
-     sees it. Underscores such as \mathbb{E}_{z} can therefore turn into
-     <em> tags and split one formula into several text nodes. Rebuild each
-     formula that crosses a text-node boundary as a single text node. */
-  function repairSplitMath() {
-    var blocks = root.querySelectorAll(
-      "p, li, td, th, h1, h2, h3, h4, h5, h6, dt, dd"
-    );
-    Array.prototype.forEach.call(blocks, function (block) {
-      if (block.querySelector("p, div, li, ul, ol, table, pre, blockquote")) {
-        return;
-      }
-
-      var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
-      var entries = [];
-      var text = "";
-      while (walker.nextNode()) {
-        var node = walker.currentNode;
-        if (isSkipped(node)) continue;
-        entries.push({ node: node, start: text.length });
-        text += node.nodeValue;
-      }
-      if (text.indexOf("$") === -1) return;
-
-      var spans = [];
-      var match;
-      MATH_PATTERN.lastIndex = 0;
-      while ((match = MATH_PATTERN.exec(text))) {
-        var start = match.index;
-        var end = start + match[0].length;
-        var startEntry = entryAt(entries, start);
-        var endEntry = entryAt(entries, end - 1);
-        if (startEntry && endEntry && startEntry !== endEntry) {
-          spans.push({ start: start, end: end });
-        }
-      }
-
-      /* Work backwards: edits at the end of the block leave the positions of
-         earlier matches untouched. */
-      for (var i = spans.length - 1; i >= 0; i -= 1) {
-        var span = spans[i];
-        var first = entryAt(entries, span.start);
-        var last = entryAt(entries, span.end - 1);
-        var range = document.createRange();
-        range.setStart(first.node, span.start - first.start);
-        range.setEnd(last.node, span.end - last.start);
-        range.deleteContents();
-        range.insertNode(
-          document.createTextNode(text.slice(span.start, span.end))
-        );
-      }
-    });
-  }
-
-  repairSplitMath();
   substitute(TEX_PATTERN, ["\\[", "\\("]);
   substitute(MATH_PATTERN, ["$"]);
 })();
