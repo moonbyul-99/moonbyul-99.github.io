@@ -165,6 +165,27 @@ INLINE_MATH_RE = re.compile(
     re.S,
 )
 
+
+def warn_bare_pipes(text: str) -> None:
+    """Warn about a kramdown pitfall the Python-Markdown preview cannot show.
+
+    kramdown turns any line containing an unescaped ``|`` into a table, even
+    without a header separator.  Inside inline maths the preview's table
+    extension does not do that, so the local page can look fine while the
+    production page is broken into table cells.  The source has to use
+    ``\\mid`` / ``\\vert`` / ``\\lVert...\\rVert`` instead.
+    """
+    masked = DISPLAY_MATH_RE.sub(lambda match: " " * len(match.group(0)), text)
+    for match in INLINE_MATH_RE.finditer(masked):
+        if re.search(r"(?<!\\)\|", match.group(1)):
+            line = masked.count("\n", 0, match.start()) + 1
+            snippet = match.group(0).replace("\n", " ")[:80]
+            print(
+                f"  ! line {line}: bare '|' in inline math can become a kramdown "
+                f"table — use \\mid / \\vert / \\lVert...\\rVert: {snippet}"
+            )
+
+
 MD_EXTENSIONS = ["extra", "sane_lists", "smarty"]
 
 placeholders: list[tuple[str, object]] = []
@@ -255,6 +276,7 @@ def preprocess_markdown(text: str) -> str:
     text = stash_indented_code(text)
     text = re.sub(r"``(.+?)``", lambda m: stash("inlinecode", m.group(1)), text, flags=re.S)
     text = re.sub(r"`([^`\n]+)`", lambda m: stash("inlinecode", m.group(1)), text)
+    warn_bare_pipes(text)
     text = DISPLAY_MATH_RE.sub(lambda m: stash_math(m.group(1), True), text)
     text = INLINE_MATH_RE.sub(lambda m: stash_math(m.group(1), False), text)
     return text
